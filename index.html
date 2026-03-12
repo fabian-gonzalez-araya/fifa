@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tú eres el Árbitro - Simulador FIFA</title>
+    
+    <!-- Tailwind CSS (CDN) para los estilos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons (CDN) para la iconografía -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Estilos personalizados mínimos para animaciones -->
+    <style>
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.4s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-900 text-slate-100 font-sans p-4 md:p-8 flex items-center justify-center">
+
+    <div id="app" class="max-w-3xl w-full">
+        <!-- El contenido dinámico se inyectará aquí -->
+    </div>
+
+    <!-- Lógica del Simulador (JavaScript) -->
+    <script>
+        // 1. Base de datos de preguntas
+        const questions = [
+            {
+                id: 1,
+                rule: "Regla 12: Faltas e Incorrecciones (Manos)",
+                title: "El Brazo de Apoyo",
+                scenario: "Un defensor se desliza (hace un 'tackle') para bloquear un tiro. Mientras cae, el balón golpea su brazo, el cual está apoyado directamente en el césped para sostener el peso de su cuerpo.",
+                options: [
+                    "Penal por mano clara en el área.",
+                    "Siga el juego. No es infracción.",
+                    "Tiro libre indirecto por juego peligroso."
+                ],
+                correct: 1,
+                explanation: "¡Decisión correcta! Según las orientaciones de la IFAB, NO es infracción si el balón golpea la mano/brazo de apoyo de un jugador que cae, siempre que el brazo esté entre el cuerpo y el suelo para sostenerse y no extendido lateral o verticalmente para ocupar más espacio."
+            },
+            {
+                id: 2,
+                rule: "Regla 11: El Fuera de Juego",
+                title: "El 'Juego Deliberado'",
+                scenario: "Un atacante está en clara posición de fuera de juego. Un mediocampista rival (defensor) intenta dar un pase hacia atrás a su portero, pero le sale mal y el balón le llega directamente al atacante, quien marca gol.",
+                options: [
+                    "Gol válido.",
+                    "Fuera de juego. El atacante saca ventaja de su posición.",
+                    "Se repite la jugada con un bote a tierra."
+                ],
+                correct: 0,
+                explanation: "¡Gol válido! Si un jugador en posición de fuera de juego recibe el balón de un adversario que 'juega voluntariamente' (deliberately plays) el balón, no se considera que saca ventaja. Un pase mal ejecutado por el defensor es un juego deliberado."
+            },
+            {
+                id: 3,
+                rule: "Protocolo VAR",
+                title: "Intervención del VAR",
+                scenario: "El árbitro muestra tarjeta amarilla por una falta temeraria en el mediocampo. El árbitro del VAR revisa la jugada y cree que la falta es un poco dura y *podría* ser roja, pero hay debate y no es un error evidente.",
+                options: [
+                    "El VAR debe llamar al árbitro para que revise (OFR) y decida.",
+                    "El VAR cambia la amarilla por roja directamente.",
+                    "El VAR no interviene. Se mantiene la decisión de campo."
+                ],
+                correct: 2,
+                explanation: "¡Correcto! El protocolo es claro: el VAR SOLO interviene en caso de un 'error claro, obvio y manifiesto' (Clear and Obvious Error). Si la jugada es gris o interpretativa, prevalece la decisión del árbitro en el campo."
+            },
+            {
+                id: 4,
+                rule: "Regla 12: Faltas e Incorrecciones (DOGSO)",
+                title: "El 'Doble Castigo'",
+                scenario: "Un delantero entra al área penal con el balón dominado y solo frente al portero (Ocasión Manifiesta de Gol). Un defensor, corriendo desde atrás sin posibilidad de jugar el balón, lo agarra de la camiseta y lo derriba.",
+                options: [
+                    "Penal y Tarjeta Amarilla (Se elimina el doble castigo).",
+                    "Penal y Tarjeta Roja.",
+                    "Tiro libre indirecto y Tarjeta Roja."
+                ],
+                correct: 1,
+                explanation: "¡Penal y Roja! La atenuación del 'doble castigo' (dar solo amarilla cuando es penal) SOLO aplica si el defensor hace un intento genuino de jugar el balón. Agarrar, empujar o tirar a un rival sin disputa de balón sigue siendo Tarjeta Roja por evitar una Oportunidad Manifiesta de Gol (DOGSO)."
+            },
+            {
+                id: 5,
+                rule: "Directrices FIFA: Comportamiento",
+                title: "Protestas Masivas",
+                scenario: "El árbitro pita una falta en el borde del área. Inmediatamente, cuatro jugadores del equipo infractor corren y rodean al árbitro exigiendo explicaciones de forma airada.",
+                options: [
+                    "El árbitro debe explicar amablemente la regla a todos.",
+                    "Tarjeta amarilla solo para el jugador más agresivo.",
+                    "Solo el capitán puede acercarse; amonestación (amarilla) para los jugadores que rodeen al árbitro."
+                ],
+                correct: 2,
+                explanation: "Correcto. Basado en las nuevas directrices de comportamiento implementadas recientemente por FIFA (probadas en torneos internacionales), solo el capitán está autorizado a acercarse al árbitro para dialogar de forma respetuosa. Cualquier otro jugador que se acerque protestando será amonestado."
+            }
+        ];
+
+        // 2. Estado de la Aplicación
+        let gameState = 'start'; // 'start', 'playing', 'result'
+        let currentQuestion = 0;
+        let score = 0;
+        let selectedAnswer = null;
+        let isAnswered = false;
+
+        // Referencia al contenedor principal
+        const appContainer = document.getElementById('app');
+
+        // 3. Funciones de Control de Estado
+        function startGame() {
+            gameState = 'playing';
+            currentQuestion = 0;
+            score = 0;
+            selectedAnswer = null;
+            isAnswered = false;
+            render();
+        }
+
+        function handleAnswer(index) {
+            if (isAnswered) return;
+            
+            selectedAnswer = index;
+            isAnswered = true;
+            
+            if (index === questions[currentQuestion].correct) {
+                score++;
+            }
+            render();
+        }
+
+        function nextQuestion() {
+            if (currentQuestion < questions.length - 1) {
+                currentQuestion++;
+                selectedAnswer = null;
+                isAnswered = false;
+                render();
+            } else {
+                gameState = 'result';
+                render();
+            }
+        }
+
+        // 4. Funciones de Renderizado (UI)
+        function renderHeader() {
+            return `
+                <div class="text-center mb-8">
+                    <div class="flex justify-center mb-4">
+                        <i data-lucide="monitor-play" class="w-16 h-16 text-emerald-400"></i>
+                    </div>
+                    <h1 class="text-3xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400 mb-2 uppercase tracking-wider">
+                        Tú eres el Árbitro
+                    </h1>
+                    <p class="text-slate-400 text-lg">Simulador Interactivo: Reglamentos y Directrices FIFA</p>
+                </div>
+            `;
+        }
+
+        function renderStartScreen() {
+            return `
+                ${renderHeader()}
+                <div class="bg-slate-800 rounded-2xl p-8 border border-slate-700 shadow-2xl text-center">
+                    <h2 class="text-2xl font-bold mb-4 text-white">¿Conoces realmente el reglamento?</h2>
+                    <p class="text-slate-300 mb-6 leading-relaxed">
+                        Enfréntate a ${questions.length} escenarios reales basados en las últimas actualizaciones de la IFAB y la FIFA. 
+                        Evalúa situaciones de manos, fueras de juego, intervención del VAR y nuevas normativas de comportamiento.
+                    </p>
+                    <div class="flex flex-col md:flex-row justify-center gap-4 mb-8 text-left">
+                        <div class="bg-slate-700/50 p-4 rounded-lg flex items-start gap-3 flex-1">
+                            <i data-lucide="shield-alert" class="text-amber-400 shrink-0 w-6 h-6"></i>
+                            <div>
+                                <h4 class="font-bold text-amber-400">VAR Protocol</h4>
+                                <p class="text-sm text-slate-300">Decide cuándo intervenir.</p>
+                            </div>
+                        </div>
+                        <div class="bg-slate-700/50 p-4 rounded-lg flex items-start gap-3 flex-1">
+                            <i data-lucide="info" class="text-blue-400 shrink-0 w-6 h-6"></i>
+                            <div>
+                                <h4 class="font-bold text-blue-400">Reglas Actualizadas</h4>
+                                <p class="text-sm text-slate-300">Aplicación práctica de la norma.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <button 
+                        onclick="startGame()"
+                        class="bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold text-xl py-4 px-12 rounded-full transition-all transform hover:scale-105 shadow-[0_0_20px_rgba(16,185,129,0.4)]"
+                    >
+                        Iniciar Evaluación
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderPlayingScreen() {
+            const question = questions[currentQuestion];
+            const progress = ((currentQuestion + 1) / questions.length) * 100;
+
+            let optionsHtml = '';
+            question.options.forEach((option, index) => {
+                let buttonClass = "w-full text-left p-4 rounded-xl border-2 transition-all duration-200 relative overflow-hidden ";
+                let iconHtml = '';
+
+                if (!isAnswered) {
+                    buttonClass += "bg-slate-800 border-slate-600 hover:border-emerald-400 hover:bg-slate-700 text-slate-200 cursor-pointer";
+                } else if (index === question.correct) {
+                    buttonClass += "bg-emerald-900/40 border-emerald-500 text-emerald-100";
+                    iconHtml = `<i data-lucide="check-circle-2" class="text-emerald-400 w-6 h-6 shrink-0 ml-3"></i>`;
+                } else if (index === selectedAnswer && index !== question.correct) {
+                    buttonClass += "bg-red-900/40 border-red-500 text-red-100";
+                    iconHtml = `<i data-lucide="x-circle" class="text-red-400 w-6 h-6 shrink-0 ml-3"></i>`;
+                } else {
+                    buttonClass += "bg-slate-800 border-slate-700 text-slate-500 opacity-50 cursor-not-allowed";
+                }
+
+                optionsHtml += `
+                    <button 
+                        onclick="handleAnswer(${index})" 
+                        ${isAnswered ? 'disabled' : ''}
+                        class="${buttonClass}"
+                    >
+                        <div class="flex items-center justify-between z-10 relative">
+                            <span class="text-lg">${option}</span>
+                            ${iconHtml}
+                        </div>
+                    </button>
+                `;
+            });
+
+            let explanationHtml = '';
+            if (isAnswered) {
+                explanationHtml = `
+                    <div class="bg-slate-800 p-6 rounded-xl border border-slate-600 shadow-lg animate-fade-in-up mt-6">
+                        <h3 class="text-lg font-bold mb-2 text-white flex items-center gap-2">
+                            <i data-lucide="info" class="text-cyan-400 w-5 h-5"></i>
+                            Explicación FIFA / IFAB
+                        </h3>
+                        <p class="text-slate-300 leading-relaxed mb-6">
+                            ${question.explanation}
+                        </p>
+                        <button 
+                            onclick="nextQuestion()"
+                            class="w-full md:w-auto flex items-center justify-center gap-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-3 px-8 rounded-lg transition-colors ml-auto"
+                        >
+                            ${currentQuestion < questions.length - 1 ? 'Siguiente Escenario' : 'Ver Resultados'}
+                            <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                `;
+            }
+
+            return `
+                ${renderHeader()}
+                <div class="space-y-6">
+                    <!-- Barra de Progreso -->
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-emerald-400 font-bold">Escenario ${currentQuestion + 1} de ${questions.length}</span>
+                        <span class="text-slate-400 text-sm">Puntuación: ${score}</span>
+                    </div>
+                    <div class="w-full bg-slate-800 rounded-full h-2 mb-6">
+                        <div class="bg-emerald-500 h-2 rounded-full transition-all duration-500" style="width: ${progress}%"></div>
+                    </div>
+
+                    <!-- Tarjeta de Pregunta -->
+                    <div class="bg-slate-800 rounded-2xl overflow-hidden border border-slate-700 shadow-xl">
+                        <div class="bg-slate-950 px-6 py-4 border-b border-slate-700 flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-widest text-cyan-400">
+                                ${question.rule}
+                            </span>
+                        </div>
+                        <div class="p-6 md:p-8">
+                            <h2 class="text-2xl font-bold mb-4 text-white">${question.title}</h2>
+                            <div class="bg-slate-700/30 p-5 rounded-lg border-l-4 border-amber-500 mb-8">
+                                <p class="text-lg leading-relaxed text-slate-200">${question.scenario}</p>
+                            </div>
+                            <div class="space-y-3">
+                                ${optionsHtml}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    ${explanationHtml}
+                </div>
+            `;
+        }
+
+        function renderResultScreen() {
+            const isWinner = score >= 4;
+            const trophyColor = isWinner ? 'text-yellow-400' : 'text-slate-400';
+            
+            let feedback = "Te recomendamos repasar el reglamento de la IFAB para la próxima temporada.";
+            if (score === 5) feedback = "¡Nivel FIFA! Conoces el reglamento a la perfección.";
+            else if (score >= 3) feedback = "¡Buen trabajo! Tienes una base sólida, pero hay detalles por pulir.";
+
+            return `
+                ${renderHeader()}
+                <div class="bg-slate-800 rounded-2xl p-8 border border-slate-700 shadow-2xl text-center">
+                    <i data-lucide="trophy" class="w-24 h-24 mx-auto mb-6 ${trophyColor}"></i>
+                    <h2 class="text-3xl font-bold mb-2 text-white">Evaluación Completada</h2>
+                    
+                    <div class="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400 my-6">
+                        ${score} / ${questions.length}
+                    </div>
+
+                    <p class="text-xl text-slate-300 mb-8">
+                        ${feedback}
+                    </p>
+
+                    <button 
+                        onclick="startGame()"
+                        class="flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 text-white font-bold py-4 px-8 rounded-full transition-colors mx-auto"
+                    >
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                        Intentarlo de nuevo
+                    </button>
+                </div>
+            `;
+        }
+
+        // Función Principal de Renderizado
+        function render() {
+            let html = '';
+            
+            if (gameState === 'start') {
+                html = renderStartScreen();
+            } else if (gameState === 'playing') {
+                html = renderPlayingScreen();
+            } else if (gameState === 'result') {
+                html = renderResultScreen();
+            }
+
+            appContainer.innerHTML = html;
+            
+            // Renderizar los iconos de Lucide después de actualizar el DOM
+            lucide.createIcons();
+        }
+
+        // 5. Inicialización
+        render();
+
+    </script>
+</body>
+</html>
